@@ -1,0 +1,5 @@
+{
+  "name": "discord-qa-auditor",
+  "version": "0.1.0",
+  "description": "MCP Server + Agent Skill for auditing Discord Q&A contributor history, two-step AI semantic batch classification, context hydration, and minimalist single-page visual HTML reports."
+}
