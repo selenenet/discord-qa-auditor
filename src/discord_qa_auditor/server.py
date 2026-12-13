@@ -135,26 +135,35 @@ async def probe_applicant(
         author_id=uid, channel_ids=cids, min_id=min_id, max_id=max_id
     )
     per_channel: list[dict[str, Any]] = []
-    for cid in cids:
-        try:
-            sub = await _gateway.probe_user_search(
-                author_id=uid, channel_ids=[cid], min_id=min_id, max_id=max_id
-            )
-            per_channel.append(
-                {
-                    "channel_id": cid,
-                    "channel_name": _settings.channel_name(cid),
-                    "total_results": sub["total_results"],
-                }
-            )
-        except GatewayError as exc:
-            per_channel.append(
-                {
-                    "channel_id": cid,
-                    "channel_name": _settings.channel_name(cid),
-                    "error": str(exc),
-                }
-            )
+    if len(cids) == 1:
+        per_channel.append(
+            {
+                "channel_id": cids[0],
+                "channel_name": _settings.channel_name(cids[0]),
+                "total_results": combined["total_results"],
+            }
+        )
+    else:
+        for cid in cids:
+            try:
+                sub = await _gateway.probe_user_search(
+                    author_id=uid, channel_ids=[cid], min_id=min_id, max_id=max_id
+                )
+                per_channel.append(
+                    {
+                        "channel_id": cid,
+                        "channel_name": _settings.channel_name(cid),
+                        "total_results": sub["total_results"],
+                    }
+                )
+            except GatewayError as exc:
+                per_channel.append(
+                    {
+                        "channel_id": cid,
+                        "channel_name": _settings.channel_name(cid),
+                        "error": str(exc),
+                    }
+                )
 
     latest = combined.get("latest_message")
     applicant_preview: dict[str, Any] = {"user_id": uid}

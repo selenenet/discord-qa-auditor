@@ -11,7 +11,7 @@
         "DISCORD_GATEWAY_URL": "https://your-discord-gateway.example.com",
         "DISCORD_GATEWAY_TOKEN": "YOUR_GATEWAY_TOKEN_HERE",
         "DISCORD_GUILD_ID": "YOUR_DISCORD_GUILD_ID",
-        "DISCORD_CHANNELS": "{\"YOUR_CHANNEL_ID_1\": \"答疑区-主频道\", \"YOUR_CHANNEL_ID_2\": \"答疑区-副频道\"}",
+        "DISCORD_CHANNELS": "{\"YOUR_QA_CHANNEL_ID\": \"答疑区\"}",
         "AUDIT_TIMEZONE_OFFSET": "8",
         "PYTHONUTF8": "1"
       }

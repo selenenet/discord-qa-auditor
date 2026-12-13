@@ -49,7 +49,7 @@
            "DISCORD_GATEWAY_URL": "https://your-discord-gateway.example.com",
            "DISCORD_GATEWAY_TOKEN": "YOUR_GATEWAY_TOKEN_HERE",
            "DISCORD_GUILD_ID": "YOUR_DISCORD_GUILD_ID",
-           "DISCORD_CHANNELS": "{\"CHANNEL_ID_1\": \"答疑区-主频道\", \"CHANNEL_ID_2\": \"答疑区-副频道\"}",
+           "DISCORD_CHANNELS": "{\"YOUR_QA_CHANNEL_ID\": \"答疑区\"}",
            "AUDIT_TIMEZONE_OFFSET": "8",
            "PYTHONUTF8": "1"
          }
@@ -91,7 +91,7 @@ uv sync
 | `DISCORD_GATEWAY_URL` | 是 | Discord v10 兼容只读消息网关地址（如 `https://...`） |
 | `DISCORD_GATEWAY_TOKEN` | 是 | 网关鉴权 Key（请求头自动拼为 `Authorization: Bot <TOKEN>`） |
 | `DISCORD_GUILD_ID` | 是 | 目标 Discord 服务器 Guild Snowflake ID |
-| `DISCORD_CHANNELS` | 是 | 允许检索的白名单父频道 JSON 映射（`{"频道ID": "展示名称"}`） |
+| `DISCORD_CHANNELS` | 是 | 要检索的答疑频道配置：既可直接填单个/逗号分隔纯频道 ID（如 `123456789`），也可填 JSON 映射（如 `{"123456789": "答疑区"}`）以便在报告中展示中文频道名 |
 | `AUDIT_TIMEZONE_OFFSET` | 否 | 报告与时间切片时区偏移小时数，默认 `8`（`UTC+8`） |
 | `AUDIT_DATA_DIR` | 否 | 自定义 SQLite 缓存目录（本地克隆默认 `./data`，`uvx` 默认 `~/.discord-qa-auditor/data`） |
 | `AUDIT_REPORTS_DIR` | 否 | 自定义 HTML 报告输出目录（本地克隆默认 `./reports`，`uvx` 默认 `~/.discord-qa-auditor/reports`） |
