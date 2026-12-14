@@ -20,7 +20,11 @@ DIMENSION_LABELS = [
 
 def _safe_json_for_script(obj: Any) -> str:
     raw = json.dumps(obj, ensure_ascii=False)
-    return raw.replace("</", "<\\/").replace("<!--", "<\\!--")
+    return (
+        raw.replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+    )
 
 
 def build_discord_markdown_summary(payload: dict[str, Any]) -> str:
