@@ -190,8 +190,7 @@ async def probe_applicant(
         "总量在 1350 条突发配额内，可直接一次性全量拉取（通常 5~30 秒完成）。"
         if total <= 1350
         else (
-            f"总量约 {total} 条，超出 1350 条突发窗口。建议先拉最新 1350 条（约 25 秒）做初审，"
-            f"或限定 start_date='90d'/'30d'；如需全量拉取预计约 {combined['estimated_seconds_all']} 秒。"
+            f"总量约 {total} 条（超出单次 1350 条突发窗口），默认全量拉取预计约 {combined['estimated_seconds_all']} 秒（自动后台流式续拉，也可通过 mode='dig_older' 增量深挖）。"
         )
     )
 
@@ -300,7 +299,7 @@ async def _execute_fetch_job(
 @mcp.tool()
 async def fetch_applicant_history(
     user_id: str,
-    max_messages: int = 1350,
+    max_messages: int = 10000,
     start_date: str | None = None,
     end_date: str | None = None,
     channel_ids: list[str] | None = None,
@@ -620,7 +619,7 @@ async def hydrate_qa_context(
 @mcp.tool()
 async def init_ai_classification(
     user_id: str,
-    max_messages: int = 1350,
+    max_messages: int = 10000,
     start_date: str | None = None,
     end_date: str | None = None,
     channel_ids: list[str] | None = None,
@@ -889,7 +888,7 @@ async def submit_classification_batch(
 @mcp.tool()
 async def get_ai_classification_summary(
     user_id: str,
-    max_messages: int = 1350,
+    max_messages: int = 10000,
     start_date: str | None = None,
     end_date: str | None = None,
     channel_ids: list[str] | None = None,
@@ -921,7 +920,7 @@ async def generate_visual_report(
     penalties: list[dict[str, Any]] | None = None,
     evidence_cases: list[dict[str, Any]] | None = None,
     role_target: str = "类脑答疑身份组",
-    max_messages: int = 1350,
+    max_messages: int = 10000,
     custom_pie_slices: list[dict[str, Any]] | None = None,
     start_date: str | None = None,
     end_date: str | None = None,
