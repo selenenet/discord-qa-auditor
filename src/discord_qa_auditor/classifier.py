@@ -260,7 +260,7 @@ def summarize_ai_classification(
     ai_cnt = 0
     invalid_items: list[dict[str, Any]] = []
     notable_items: list[dict[str, Any]] = []
-    prev_note_key: tuple[str, str] | None = None
+    seen_note_keys: set[tuple[str, str, str]] = set()
 
     for m in messages:
         mid = str(m["id"])
@@ -277,6 +277,9 @@ def summarize_ai_classification(
 
         cat_meta = schema_by_code[code]
         note_str = (lbl.get("note") or "").strip() or None
+        local_ts = format_local_ts(
+            m.get("timestamp", ""), settings.timezone_offset
+        )
         if cat_meta.get("kind") == "invalid":
             invalid_items.append(
                 {
@@ -284,31 +287,25 @@ def summarize_ai_classification(
                     "category_code": code,
                     "category_label": cat_meta["label"],
                     "note": note_str,
-                    "local_time": format_local_ts(
-                        m.get("timestamp", ""), settings.timezone_offset
-                    ),
+                    "local_time": local_ts,
                     "content_snippet": (m.get("content") or "")[:140],
                 }
             )
-            prev_note_key = None
         elif note_str:
-            cur_key = (code, note_str)
-            if cur_key != prev_note_key:
+            # Collapse identical (code, note) within the same day (e.g. 1020-1048:preset*多轮实测, even with emojis interleaved)
+            cur_key = (code, note_str, local_ts[:10])
+            if cur_key not in seen_note_keys:
+                seen_note_keys.add(cur_key)
                 notable_items.append(
                     {
                         "message_id": mid,
                         "category_code": code,
                         "category_label": cat_meta["label"],
                         "note": note_str,
-                        "local_time": format_local_ts(
-                            m.get("timestamp", ""), settings.timezone_offset
-                        ),
+                        "local_time": local_ts,
                         "content_snippet": (m.get("content") or "")[:140],
                     }
                 )
-            prev_note_key = cur_key
-        else:
-            prev_note_key = None
 
     labeled_total = total - len(unlabeled_ids)
     denom = max(1, labeled_total)

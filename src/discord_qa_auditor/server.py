@@ -179,8 +179,8 @@ async def probe_applicant(
                 "latest_message_snippet": (latest.get("content") or "")[:120],
             }
         )
-        # Cache this user metadata & single message lightly
-        _db.upsert_messages([latest], is_context_only=False)
+        # Save user profile metadata without polluting primary fetched history watermarks
+        _db.upsert_messages([latest], is_context_only=True)
 
     cache_summary = _db.get_user_cache_summary(
         uid, channel_ids=cids, min_id=min_id, max_id=max_id
@@ -323,7 +323,7 @@ async def _execute_fetch_job(
 @mcp.tool()
 async def fetch_applicant_history(
     user_id: str,
-    max_messages: int = 10000,
+    max_messages: int = 50000,
     start_date: str | None = None,
     end_date: str | None = None,
     channel_ids: list[str] | None = None,
@@ -337,12 +337,12 @@ async def fetch_applicant_history(
 
     Args:
         user_id: Discord 用户 Snowflake ID。
-        max_messages: 本次最多抓取条数（默认 10000，默认全量拉取；支持 >9975 自动按时间分段）。
+        max_messages: 本次最多抓取条数（默认 50000 即全量拉取全部历史；传 <=0 同样代表全量；超过 9975 条自动按时间分段续拉）。
         start_date: 可选起始时间，如 '30d'、'90d'、'2026-10-01' 或 Snowflake ID。
         end_date: 可选结束时间，如 '2026-12-13' 或 Snowflake ID。
         channel_ids: 可选频道 ID 列表，默认抓取全部白名单频道。
         mode: 抓取模式：
-              - 'auto'（默认）：本地无缓存则全量拉取；已有部分连续缓存时自动“补新 + 向早期历史深挖”，避免重复消耗慢速 search 配额。
+              - 'auto'（默认）：本地无缓存则全量拉取；已有部分连续缓存时自动“增量补最新 + 向早期历史深挖”，零重复消耗慢速 search 配额。
               - 'fresh'：强制按当前条件从远端重新拉取。
               - 'incremental'：仅拉取比本地最新消息更新的记录（min_id = newest_id）。
               - 'dig_older'：继续向更早历史深挖（max_id = oldest_id - 1）。
@@ -351,7 +351,7 @@ async def fetch_applicant_history(
     uid = str(user_id).strip()
     cids = _resolve_channels(channel_ids)
     min_id, max_id, start_local, end_local = _resolve_time_bounds(start_date, end_date)
-    limit = max(1, min(int(max_messages), 50000))
+    limit = 50000 if int(max_messages) <= 0 else min(int(max_messages), 50000)
     wait_s = max(1, min(int(wait_seconds), 75))
 
     cache_before = _db.get_user_cache_summary(
@@ -373,7 +373,7 @@ async def fetch_applicant_history(
         eff_min_id = cache_before["newest_id"]
     elif (
         mode_norm == "auto"
-        and 25 <= cache_before["cached_count"] < limit
+        and 1 <= cache_before["cached_count"] < limit
         and cache_before["oldest_id"]
         and cache_before["newest_id"]
         and max_id is None
@@ -657,7 +657,7 @@ async def hydrate_qa_context(
 @mcp.tool()
 async def init_ai_classification(
     user_id: str,
-    max_messages: int = 10000,
+    max_messages: int = 50000,
     start_date: str | None = None,
     end_date: str | None = None,
     channel_ids: list[str] | None = None,
@@ -676,7 +676,7 @@ async def init_ai_classification(
 
     Args:
         user_id: Discord 用户 Snowflake ID。
-        max_messages: 纳入本次 AI 精标的最新消息条数上限（默认 10000，默认覆盖全量已抓取历史）。
+        max_messages: 纳入本次 AI 精标的消息条数上限（默认 50000 即覆盖全部已抓取历史；传 <=0 同样代表全量）。
         start_date: 可选起始时间（如 '60d'、'2026-10-01'）。
         end_date: 可选结束时间。
         channel_ids: 可选频道列表。
@@ -692,7 +692,7 @@ async def init_ai_classification(
     cids = _resolve_channels(channel_ids)
     min_id, max_id, start_local, end_local = _resolve_time_bounds(start_date, end_date)
     bsize = max(50, min(int(batch_size), 300))
-    cap = max(1, min(int(max_messages), 20000))
+    cap = 50000 if int(max_messages) <= 0 else min(int(max_messages), 50000)
 
     # Fetch newest `cap` messages from local DB, then sort chronologically OLD -> NEW for natural reading
     newest_msgs = _db.get_user_messages(
@@ -926,7 +926,7 @@ async def submit_classification_batch(
 @mcp.tool()
 async def get_ai_classification_summary(
     user_id: str,
-    max_messages: int = 10000,
+    max_messages: int = 50000,
     start_date: str | None = None,
     end_date: str | None = None,
     channel_ids: list[str] | None = None,
@@ -939,7 +939,7 @@ async def get_ai_classification_summary(
 
     cids = _resolve_channels(channel_ids)
     min_id, max_id, _, _ = _resolve_time_bounds(start_date, end_date)
-    cap = max(1, min(int(max_messages), 20000))
+    cap = 50000 if int(max_messages) <= 0 else min(int(max_messages), 50000)
     msgs = _db.get_user_messages(uid, channel_ids=cids, min_id=min_id, max_id=max_id)[:cap]
     labels_map = _db.get_ai_labels_map(uid, [m["id"] for m in msgs])
     summary = summarize_ai_classification(msgs, schema, labels_map, _settings)
@@ -958,7 +958,7 @@ async def generate_visual_report(
     penalties: list[dict[str, Any]] | None = None,
     evidence_cases: list[dict[str, Any]] | None = None,
     role_target: str = "类脑答疑身份组",
-    max_messages: int = 10000,
+    max_messages: int = 50000,
     custom_pie_slices: list[dict[str, Any]] | None = None,
     start_date: str | None = None,
     end_date: str | None = None,
@@ -992,11 +992,9 @@ async def generate_visual_report(
     uid = str(user_id).strip()
     cids = _resolve_channels(channel_ids)
     min_id, max_id, _, _ = _resolve_time_bounds(start_date, end_date)
-    cap = max(1, min(int(max_messages), 20000))
-
     raw_msgs = _db.get_user_messages(
         uid, channel_ids=cids, min_id=min_id, max_id=max_id
-    )[:cap]
+    )[: (50000 if int(max_messages) <= 0 else min(int(max_messages), 50000))]
     if not raw_msgs:
         return {"error": f"本地缓存中暂无用户 {uid} 的记录，请先调用 fetch_applicant_history。"}
 
@@ -1190,7 +1188,7 @@ def read_default_rubric() -> str:
 @mcp.prompt(name="audit_applicant", title="盾构审核指定用户的答疑身份组申请")
 def audit_applicant_prompt(
     user_id: str,
-    date_range: str = "默认最新1350条",
+    date_range: str = "默认全量历史记录",
     role_target: str = "类脑答疑身份组",
 ) -> str:
     """生成可直接发给 Agent 的标准答疑盾构审核提示词。"""

@@ -85,7 +85,7 @@ def main() -> None:
         sp.add_argument("--start", default=None)
         sp.add_argument("--end", default=None)
         if name == "fetch":
-            sp.add_argument("--limit", type=int, default=1350)
+            sp.add_argument("--limit", type=int, default=50000)
         if name == "sample":
             sp.add_argument("--mode", default="balanced_audit")
             sp.add_argument("--limit", type=int, default=20)

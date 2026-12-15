@@ -24,7 +24,7 @@ description: >-
 1. 提取纯数字 `user_id`（去掉 `<@!>`）和可选时间窗口（如 `start_date="60d"`）。
 2. 调用 **`probe_applicant(user_id, ...)`** 查看总发言量与本地缓存现状。
 3. 调用 **`fetch_applicant_history`**：
-   - **默认全量拉取**：直接传入 `max_messages=max(total_results, 5000)` 一次性拉取该用户的**全部**答疑区历史记录（`<= 1350` 条通常 5~30 秒完成；`> 1350` 条网关会自动按每 6 秒 25 条流式续拉，或本地已有缓存时用 `mode="dig_older"` / `"incremental"` 增量补齐，除非用户主动要求只看近 N 天/前 N 条）；
+   - **默认 100% 全量拉取**：直接调用 `fetch_applicant_history(user_id)`（默认 `max_messages=50000` 全量无截断；不要传 `1350` 限制！`mode="auto"` 在无缓存时一次性拉全，已有部分连续缓存时自动执行“增量补最新 + `dig_older` 向早期历史续挖”，仅在用户主动要求只看近 N 天时才传 `start_date`）；
    - 若返回 `job.status == "running"`，向用户简述 ETA 并循环调用 `check_fetch_status` 直至完成。
 
 ### 第 2 步：速览样本 → 锁定分类表 (`init_ai_classification`)
@@ -32,7 +32,7 @@ description: >-
 2. 决策是否需要补充 **个人特长类（Mode C：统一主干 + 动态特长）**：
    - 默认主干包含 4 个标准有效答疑类：`api`（API与反代渠道）、`deploy`（酒馆部署与插件）、`preset`（预设/正则/世界书）、`basic`（角色卡与基础指引），外加 3 个固定非答疑底盘：`ask`（自身提问求助）、`invalid`（敷衍/无效回复）、`water`（水群/闲聊玩梗）。
    - 若发现该用户在某个未单列的专长方向（如 `生图/ComfyUI`、`TTS语音`、`前端CSS美化`）占比明显，可通过 `extra_categories=[{"code": "media", "label": "生图与语音扩展"}]` 动态补充 **1 ~ 2 个**特长类；否则不传即可保持全服统一口径。
-3. 调用 **`init_ai_classification(user_id, max_messages=10000, batch_size=200, auto_tag_pure_emoji=True, ...)`**（覆盖已抓取的全量历史消息）：
+3. 调用 **`init_ai_classification(user_id, batch_size=200, auto_tag_pure_emoji=True, ...)`**（默认 `max_messages=50000` 自动覆盖全部已抓取历史消息，且默认增量复用已打标记录）：
    - 服务端会自动将 100% 确定的 **0 文字纯表情包**（无文字/无链接/无附件）预归入 `water` 省批次，并生成每批 **200 条** 的连续短序号会话 `session_id`。
 
 ### 第 3 步：分批（200 条/批）AI 语义打标 + 代码零漏标校验
@@ -44,7 +44,7 @@ description: >-
   - 支持紧凑区间写法：`1:api, 2:deploy, 3-6:water, 7:ask`；
   - 阅读时看到值得深挖上下文的代表作、多轮排错或态度/AI复制嫌疑，直接顺手加 `*备注`（如 `12:api*高光解析, 19:deploy*多轮跟进, 45:invalid*敷衍甩置顶`）！
   - 提交后检查返回的 **`missing_in_batch_count`**：若 `> 0`，立刻对 `missing_in_batch_preview` 里列出的漏标序号补交一次，确保覆盖率 **100%**！
-- 全部批次完成后，调用 **`get_ai_classification_summary(user_id, max_messages=10000)`** 获取 Python 100% 精确汇总的分类饼图数据、真实有效答疑率/水群率，以及你刚顺手标出的 `notable_or_invalid_messages` 列表。
+- 全部批次完成后，调用 **`get_ai_classification_summary(user_id)`**（默认覆盖全量历史）获取 Python 100% 精确汇总的分类饼图数据、真实有效答疑率/水群率，以及置顶去重后的 `notable_or_invalid_messages` 列表。
 
 ### 第 4 步：高速上下文回填与实质阅卷 (`hydrate_qa_context`)
 > 🚫 **单条回复不含别人的原提问！凡涉及定性“技术准不准、闭环没、是不是真脾气差/盲贴AI”，必须回填上下文！**

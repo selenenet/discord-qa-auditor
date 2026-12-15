@@ -320,7 +320,7 @@ class DiscordGatewayClient:
         *,
         author_id: str,
         channel_ids: list[str],
-        total_limit: int = 1350,
+        total_limit: int = 50000,
         min_id: str | None = None,
         max_id: str | None = None,
         progress_cb: ProgressCallback | None = None,
