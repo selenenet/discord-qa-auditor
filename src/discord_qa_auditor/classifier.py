@@ -258,7 +258,9 @@ def summarize_ai_classification(
     unlabeled_ids: list[str] = []
     auto_emoji_cnt = 0
     ai_cnt = 0
+    invalid_items: list[dict[str, Any]] = []
     notable_items: list[dict[str, Any]] = []
+    prev_note_key: tuple[str, str] | None = None
 
     for m in messages:
         mid = str(m["id"])
@@ -274,19 +276,39 @@ def summarize_ai_classification(
             ai_cnt += 1
 
         cat_meta = schema_by_code[code]
-        if lbl.get("note") or cat_meta.get("kind") == "invalid":
-            notable_items.append(
+        note_str = (lbl.get("note") or "").strip() or None
+        if cat_meta.get("kind") == "invalid":
+            invalid_items.append(
                 {
                     "message_id": mid,
                     "category_code": code,
                     "category_label": cat_meta["label"],
-                    "note": lbl.get("note"),
+                    "note": note_str,
                     "local_time": format_local_ts(
                         m.get("timestamp", ""), settings.timezone_offset
                     ),
                     "content_snippet": (m.get("content") or "")[:140],
                 }
             )
+            prev_note_key = None
+        elif note_str:
+            cur_key = (code, note_str)
+            if cur_key != prev_note_key:
+                notable_items.append(
+                    {
+                        "message_id": mid,
+                        "category_code": code,
+                        "category_label": cat_meta["label"],
+                        "note": note_str,
+                        "local_time": format_local_ts(
+                            m.get("timestamp", ""), settings.timezone_offset
+                        ),
+                        "content_snippet": (m.get("content") or "")[:140],
+                    }
+                )
+            prev_note_key = cur_key
+        else:
+            prev_note_key = None
 
     labeled_total = total - len(unlabeled_ids)
     denom = max(1, labeled_total)
@@ -339,6 +361,6 @@ def summarize_ai_classification(
         "question_count": question_cnt,
         "invalid_count": invalid_cnt,
         "pie_distribution": pie_slices,
-        "notable_or_invalid_messages": notable_items[:40],
+        "notable_or_invalid_messages": (invalid_items + notable_items)[:60],
         "batches_recommended_200": int(math.ceil(len(unlabeled_ids) / 200.0)),
     }

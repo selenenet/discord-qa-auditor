@@ -38,9 +38,8 @@ description: >-
 ### 第 3 步：分批（200 条/批）AI 语义打标 + 代码零漏标校验
 > 🚫 **严禁跳过打标直接心算估计比例！必须逐批打标交由服务端精确统计。**
 
-- **批次 <= 3 批（约 <= 600 条）**：主 Agent 自己依次调用 `get_classification_batch(session_id, batch_index=i)` 阅读极简文本流，再调用 **`submit_classification_batch(session_id, batch_index=i, labels="...")`** 提交。
-- **批次 >= 4 批（约 600 ~ 1350+ 条）**：
-  - 若当前环境支持子 Agent（如 `invoke_subagent`），可并发派 2~4 个轻量 `flash` 子 Agent 分别认领不同 `batch_index` 并行打标提交；否则主 Agent 按序逐批提交。
+- **常规规模（<= 12 批 / 约 <= 2,500 条，推荐首选）**：主 Agent 每次并行调用 2~3 个 `get_classification_batch(session_id, batch_index=i)`（每批极简文本仅 ~5KB），直接阅读并调用 **`submit_classification_batch(session_id, batch_index=i, labels="...")`** 提交，既快又能保证全卷评判尺度 100% 统一。
+- **超大规模（> 12 批 / > 2,500 条）**：若需派子 Agent 并行分担，必须开启 `EnableMCPTools=True` 且保持 `Model="inherit"`（不要强指定轻量模型以免模型路由 404 或尺度漂移），并在子 Agent 提示词中附带当前 `locked_schema` 说明。
 - **高效打标技巧**：
   - 支持紧凑区间写法：`1:api, 2:deploy, 3-6:water, 7:ask`；
   - 阅读时看到值得深挖上下文的代表作、多轮排错或态度/AI复制嫌疑，直接顺手加 `*备注`（如 `12:api*高光解析, 19:deploy*多轮跟进, 45:invalid*敷衍甩置顶`）！

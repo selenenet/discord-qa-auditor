@@ -68,7 +68,7 @@ cp .env.example .env
 uv sync
 ```
 
-然后将 `skills/discord-qa-auditor` 复制或软链接到你的 Agent Skills 目录（例如 `~/.gemini/config/skills/discord-qa-auditor` 或项目 `.agents/skills/discord-qa-auditor`），并在 `mcp_config.json` 中指向本地环境：
+然后将 `skills/discord-qa-auditor` **完整复制**到你的 Agent Skills 目录（例如 `~/.gemini/config/skills/discord-qa-auditor` 或 `~/.agents/skills/discord-qa-auditor`；注意 Windows 下请直接复制实体目录 `Copy-Item -Recurse`，不要用 `Junction` 目录联接，以免客户端技能扫描器跳过软链接目录），并在 `mcp_config.json` 中指向本地环境：
 
 ```json
 {

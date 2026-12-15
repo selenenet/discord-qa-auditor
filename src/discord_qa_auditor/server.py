@@ -221,6 +221,7 @@ async def _execute_fetch_job(
     total_limit: int,
     min_id: str | None,
     max_id: str | None,
+    catchup_min_id: str | None = None,
 ) -> None:
     started_at = datetime.now(timezone.utc).isoformat()
     job_state: dict[str, Any] = {
@@ -252,6 +253,29 @@ async def _execute_fetch_job(
         _db.save_fetch_job(job_state)
 
     try:
+        inserted_total = 0
+        if catchup_min_id:
+            newer_res = await _gateway.fetch_user_messages_batch(
+                author_id=user_id,
+                channel_ids=channel_ids,
+                total_limit=min(1350, total_limit),
+                min_id=catchup_min_id,
+                max_id=None,
+                progress_cb=on_progress,
+            )
+            if newer_res.threads:
+                _db.upsert_channels(newer_res.threads)
+            newer_tmap = {
+                str(t["id"]): str(t["parent_id"])
+                for t in newer_res.threads
+                if isinstance(t, dict) and t.get("id") and t.get("parent_id")
+            }
+            inserted_total += _db.upsert_messages(
+                newer_res.messages,
+                is_context_only=False,
+                thread_parent_map=newer_tmap,
+            )
+
         res = await _gateway.fetch_user_messages_batch(
             author_id=user_id,
             channel_ids=channel_ids,
@@ -267,7 +291,7 @@ async def _execute_fetch_job(
             for t in res.threads
             if isinstance(t, dict) and t.get("id") and t.get("parent_id")
         }
-        inserted = _db.upsert_messages(
+        inserted = inserted_total + _db.upsert_messages(
             res.messages,
             is_context_only=False,
             thread_parent_map=thread_parent_map,
@@ -313,12 +337,12 @@ async def fetch_applicant_history(
 
     Args:
         user_id: Discord 用户 Snowflake ID。
-        max_messages: 本次最多抓取条数（默认 1350，匹配网关突发额度；支持 >9975 自动按时间分段）。
+        max_messages: 本次最多抓取条数（默认 10000，默认全量拉取；支持 >9975 自动按时间分段）。
         start_date: 可选起始时间，如 '30d'、'90d'、'2026-10-01' 或 Snowflake ID。
         end_date: 可选结束时间，如 '2026-12-13' 或 Snowflake ID。
         channel_ids: 可选频道 ID 列表，默认抓取全部白名单频道。
         mode: 抓取模式：
-              - 'auto'（默认）：若本地无缓存则按范围拉取；已有缓存时若范围满足则优先增量补新，不足 max_messages 可显式改 mode='fresh' 或 'dig_older'。
+              - 'auto'（默认）：本地无缓存则全量拉取；已有部分连续缓存时自动“补新 + 向早期历史深挖”，避免重复消耗慢速 search 配额。
               - 'fresh'：强制按当前条件从远端重新拉取。
               - 'incremental'：仅拉取比本地最新消息更新的记录（min_id = newest_id）。
               - 'dig_older'：继续向更早历史深挖（max_id = oldest_id - 1）。
@@ -336,6 +360,8 @@ async def fetch_applicant_history(
 
     eff_min_id = min_id
     eff_max_id = max_id
+    catchup_min_id: str | None = None
+    eff_limit = limit
     mode_norm = (mode or "auto").strip().lower()
 
     if mode_norm == "incremental" and cache_before["newest_id"]:
@@ -345,6 +371,17 @@ async def fetch_applicant_history(
     elif mode_norm == "auto" and cache_before["cached_count"] >= limit:
         # Local cache already covers requested volume; perform quick incremental catch-up only
         eff_min_id = cache_before["newest_id"]
+    elif (
+        mode_norm == "auto"
+        and 25 <= cache_before["cached_count"] < limit
+        and cache_before["oldest_id"]
+        and cache_before["newest_id"]
+        and max_id is None
+    ):
+        # Reuse existing contiguous cache block: catch up newer + dig older remaining
+        catchup_min_id = cache_before["newest_id"]
+        eff_max_id = str(int(cache_before["oldest_id"]) - 1)
+        eff_limit = max(50, limit - cache_before["cached_count"])
 
     job_id = uuid.uuid4().hex[:12]
     task = asyncio.create_task(
@@ -352,9 +389,10 @@ async def fetch_applicant_history(
             job_id=job_id,
             user_id=uid,
             channel_ids=cids,
-            total_limit=limit,
+            total_limit=eff_limit,
             min_id=eff_min_id,
             max_id=eff_max_id,
+            catchup_min_id=catchup_min_id,
         )
     )
     _running_tasks[job_id] = task
@@ -638,7 +676,7 @@ async def init_ai_classification(
 
     Args:
         user_id: Discord 用户 Snowflake ID。
-        max_messages: 纳入本次 AI 精标的最新消息条数上限（默认 1350）。
+        max_messages: 纳入本次 AI 精标的最新消息条数上限（默认 10000，默认覆盖全量已抓取历史）。
         start_date: 可选起始时间（如 '60d'、'2026-10-01'）。
         end_date: 可选结束时间。
         channel_ids: 可选频道列表。
