@@ -158,6 +158,37 @@ class AuditorFixesTest(unittest.TestCase):
         parsed = json.loads(m.group(1))
         self.assertEqual(parsed["tricky"], "</think_nya><!--</think>--></script>&test")
 
+    def test_strict_single_concurrency_gateway(self) -> None:
+        """Gateway client must enforce strict 1 HTTP concurrency and 1 active Batch job lock."""
+        import asyncio
+        from discord_qa_auditor.gateway import SearchBatchResult
+
+        with tempfile.TemporaryDirectory() as td:
+            gw = DiscordGatewayClient(self._dummy_settings(Path(td)))
+            self.assertEqual(gw._http_sem._value, 1)
+
+            active = 0
+            max_concurrent = 0
+
+            async def fake_locked(**kwargs):
+                nonlocal active, max_concurrent
+                active += 1
+                max_concurrent = max(max_concurrent, active)
+                await asyncio.sleep(0.02)
+                active -= 1
+                return SearchBatchResult()
+
+            gw._fetch_user_messages_batch_locked = fake_locked  # type: ignore[method-assign]
+
+            async def run_two():
+                await asyncio.gather(
+                    gw.fetch_user_messages_batch(author_id="1", channel_ids=["10"]),
+                    gw.fetch_user_messages_batch(author_id="2", channel_ids=["10"]),
+                )
+
+            asyncio.run(run_two())
+            self.assertEqual(max_concurrent, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

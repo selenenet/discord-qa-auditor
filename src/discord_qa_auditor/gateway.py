@@ -62,9 +62,9 @@ class DiscordGatewayClient:
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
-        # Gateway doc: 1 direct concurrency slot per IP, 2 batch concurrency slots per IP
-        self._direct_sem = asyncio.Semaphore(1)
-        self._batch_sem = asyncio.Semaphore(2)
+        # Strict 1-concurrency policy: at most 1 HTTP request in flight & 1 active Batch job at a time
+        self._http_sem = asyncio.Semaphore(1)
+        self._batch_job_lock = asyncio.Lock()
         self._client: httpx.AsyncClient | None = None
 
     def _headers(self) -> dict[str, str]:
@@ -103,11 +103,10 @@ class DiscordGatewayClient:
         is_batch: bool = False,
         max_retries: int = 5,
     ) -> httpx.Response:
-        sem = self._batch_sem if is_batch else self._direct_sem
         client = await self._get_client()
 
         for attempt in range(max_retries):
-            async with sem:
+            async with self._http_sem:
                 resp = await client.get(url, params=params)
 
             if resp.status_code == 429:
@@ -325,7 +324,37 @@ class DiscordGatewayClient:
         max_id: str | None = None,
         progress_cb: ProgressCallback | None = None,
     ) -> SearchBatchResult:
-        """Fetch applicant messages via Search Batch, auto-chaining time windows past Discord's 9975 offset cap."""
+        """Fetch applicant messages via Search Batch (strict 1-job concurrency), auto-chaining past 9975 offset cap."""
+        if self._batch_job_lock.locked() and progress_cb:
+            maybe = progress_cb(
+                0,
+                total_limit,
+                None,
+                "排队等待前序抓取任务完成（严格 1 并发）...",
+            )
+            if asyncio.iscoroutine(maybe):
+                await maybe
+
+        async with self._batch_job_lock:
+            return await self._fetch_user_messages_batch_locked(
+                author_id=author_id,
+                channel_ids=channel_ids,
+                total_limit=total_limit,
+                min_id=min_id,
+                max_id=max_id,
+                progress_cb=progress_cb,
+            )
+
+    async def _fetch_user_messages_batch_locked(
+        self,
+        *,
+        author_id: str,
+        channel_ids: list[str],
+        total_limit: int,
+        min_id: str | None,
+        max_id: str | None,
+        progress_cb: ProgressCallback | None,
+    ) -> SearchBatchResult:
         result = SearchBatchResult()
         seen_ids: set[str] = set()
         thread_by_id: dict[str, dict[str, Any]] = {}
