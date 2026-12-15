@@ -1,12 +1,12 @@
 [project]
 name = "discord-qa-auditor"
 version = "0.1.0"
-description = "MCP server + Agent Skill for auditing Discord Q&A contributor history, AI semantic batch classification, context hydration, and single-page visual HTML reports."
+description = "Discord 社区答疑身份组审核套件（MCP Server + Agent Skill）：全量历史抗限速抓取、100% AI 分批语义精标、上下文防幻觉还原与离线单页可视化报告"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
 authors = [{ name = "selenenet" }]
-keywords = ["mcp", "discord", "agent-skill", "qa-audit", "role-review"]
+keywords = ["mcp", "mcp-server", "agent-skills", "discord", "qa-audit", "community-moderation", "llm-evaluation"]
 dependencies = [
     "httpx>=0.27.0",
     "mcp>=2.0.0",

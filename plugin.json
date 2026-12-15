@@ -1,5 +1,5 @@
 {
   "name": "discord-qa-auditor",
   "version": "0.1.0",
-  "description": "MCP Server + Agent Skill for auditing Discord Q&A contributor history, two-step AI semantic batch classification, context hydration, and minimalist single-page visual HTML reports."
+  "description": "Discord 社区答疑身份组审核套件（MCP Server + Agent Skill）：全量历史抗限速抓取、100% AI 分批语义精标、上下文防幻觉还原与离线单页可视化报告。"
 }
